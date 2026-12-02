@@ -1073,6 +1073,28 @@ describeEmbeddedPostgres("secretService", () => {
     expect(JSON.stringify(events)).not.toContain("user-one-secret");
   });
 
+  it("resolves a company secret in the OpenClaw gateway authToken field at runtime", async () => {
+    const companyId = await seedCompany();
+    const svc = secretService(db);
+    const secret = await svc.create(companyId, {
+      name: `openclaw-gateway-token-${randomUUID()}`,
+      provider: "local_encrypted",
+      value: "openclaw-gateway-token-value",
+    });
+    const adapterConfig = {
+      url: "ws://127.0.0.1:18790/gateway",
+      authToken: { type: "secret_ref" as const, secretId: secret.id, version: "latest" as const },
+    };
+
+    const resolved = await svc.resolveAdapterConfigForRuntime(companyId, adapterConfig, undefined, {
+      adapterType: "openclaw_gateway",
+    });
+
+    expect(resolved.config.authToken).toBe("openclaw-gateway-token-value");
+    expect(resolved.secretKeys.has("authToken")).toBe(true);
+    expect(adapterConfig.authToken).toMatchObject({ type: "secret_ref" });
+  });
+
   it("can skip user-secret refs while resolving adapter config for non-runtime skill discovery", async () => {
     const companyId = await seedCompany();
     const svc = secretService(db);

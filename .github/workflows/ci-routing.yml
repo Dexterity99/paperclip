@@ -407,4 +407,12 @@ jobs:
           export CI_TASK_CONFIG="$directory/turbo.json"
           export CI_TASK_MATRIX="$directory/ci-task-matrix.json"
           export CI_DIFF_REPOSITORY="$directory/repository.git"
-          node "$directory/ci-plan.mjs" || fallback
+          # Stage the planner output before GitHub counts it against the job's
+          # 1 MiB UTF-16 limit. Leave room for routing outputs. An empty plan
+          # selects every default matrix and disables incremental selection.
+          GITHUB_OUTPUT="$directory/plan.out" node "$directory/ci-plan.mjs" || fallback
+          if [[ ! -s "$directory/plan.out" ]] || (( $(wc -c < "$directory/plan.out") > 480000 )); then
+            echo "::notice::Missing or oversized CI plan, using the full suite"
+            fallback
+          fi
+          cat "$directory/plan.out" >> "$GITHUB_OUTPUT"

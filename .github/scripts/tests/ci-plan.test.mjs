@@ -550,12 +550,14 @@ else if (endpoint?.includes('/contents/')) {
   if (process.env.TEST_FETCH_FAILURE === 'true') process.exit(1);
   const [file, query] = endpoint.split('/contents/')[1].split('?');
   if (query !== 'ref=' + 'a'.repeat(40)) process.exit(2);
-  process.stdout.write(fs.readFileSync(path.join(process.env.TEST_TRUSTED_ROOT, file)));
+  if (process.env.TEST_OVERSIZE && file.endsWith('/ci-plan.mjs')) {
+    process.stdout.write("import fs from 'node:fs'; fs.appendFileSync(process.env.GITHUB_OUTPUT, 'plan=' + 'x'.repeat(600000));");
+  } else process.stdout.write(fs.readFileSync(path.join(process.env.TEST_TRUSTED_ROOT, file)));
 }
 else process.exit(3);
 `);
     chmodSync(gh, 0o755);
-    for (const overrides of [{}, { TEST_FETCH_FAILURE: "true" }, { TEST_GIT_FAILURE: "true" }, { PROFILE_CI: "true" }, { STACK_JSON: "{}" }, { FULL_CI: "false" }]) {
+    for (const overrides of [{}, { TEST_OVERSIZE: "true" }, { TEST_FETCH_FAILURE: "true" }, { TEST_GIT_FAILURE: "true" }, { PROFILE_CI: "true" }, { STACK_JSON: "{}" }, { FULL_CI: "false" }]) {
       const output = path.join(directory, "output");
       writeFileSync(output, "");
       const result = spawnSync("bash", ["-c", shell], { encoding: "utf8", env: {
@@ -567,7 +569,7 @@ else process.exit(3);
       } });
       assert.equal(result.status, 0, result.stderr);
       const value = readFileSync(output, "utf8").trim();
-      if (overrides.TEST_FETCH_FAILURE || overrides.TEST_GIT_FAILURE || overrides.FULL_CI === "false") assert.equal(value, "plan=");
+      if (overrides.TEST_OVERSIZE || overrides.TEST_FETCH_FAILURE || overrides.TEST_GIT_FAILURE || overrides.FULL_CI === "false") assert.equal(value, "plan=");
       else {
         assert.notEqual(value, "plan=", `${JSON.stringify(overrides)}: ${result.stderr}`);
         const resultPlan = JSON.parse(value.slice("plan=".length));

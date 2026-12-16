@@ -9,11 +9,16 @@ vi.mock("@/lib/router", () => ({
 }));
 vi.mock("../StatusBadge", () => ({ AgentStatusBadge: () => null }));
 
-function agent(name: string, order?: number, status = "idle") {
+function agent(name: string, order?: number, status: Agent["status"] = "idle"): Agent {
   return {
-    id: name, name, role: "agent", status,
+    id: name, name, companyId: "company", urlKey: name.toLowerCase().replaceAll(" ", "-"),
+    role: "general", status, title: null, icon: null, reportsTo: null, capabilities: null,
+    adapterType: "process", adapterConfig: {}, runtimeConfig: {},
+    budgetMonthlyCents: 0, spentMonthlyCents: 0, permissions: { canCreateAgents: false },
+    pauseReason: null, pausedAt: null, lastHeartbeatAt: null,
+    createdAt: new Date(0), updatedAt: new Date(0),
     metadata: { rosterSurface: order !== undefined, rosterOrder: order },
-  } as Agent;
+  };
 }
 
 it("orders featured agents by metadata and hides other agents", () => {

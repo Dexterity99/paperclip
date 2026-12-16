@@ -591,6 +591,34 @@ describe("company portability", () => {
     });
   });
 
+  it("discovers agents using a custom instruction entry on export and import", async () => {
+    agentInstructionsSvc.exportFiles.mockResolvedValue({
+      entryFile: "roster-worker.md",
+      files: { "roster-worker.md": "Use the role profile.", "extra.md": "Keep this." },
+      warnings: [],
+    });
+    const service = companyPortabilityService({} as any);
+    const exported = await service.exportBundle("company-1", {});
+    expect(asTextFile(exported.files["agents/cmo/AGENTS.md"])).toContain("Use the role profile.");
+    expect(exported.files["agents/cmo/extra.md"]).toBe("Keep this.");
+    expect(exported.files["agents/cmo/roster-worker.md"]).toBeUndefined();
+    const preview = await service.previewImport({
+      source: { type: "inline", files: exported.files },
+      target: { mode: "new_company" },
+    });
+    expect(preview.selectedAgentSlugs).toContain("cmo");
+  });
+
+  it("rejects a second file that would overwrite the canonical entry", async () => {
+    agentInstructionsSvc.exportFiles.mockResolvedValue({
+      entryFile: "roster-worker.md",
+      files: { "roster-worker.md": "Primary", "AGENTS.md": "Other" },
+      warnings: [],
+    });
+    await expect(companyPortabilityService({} as any).exportBundle("company-1", {}))
+      .rejects.toThrow("Conflicting AGENTS.md");
+  });
+
   it("exports referenced skills as stubs by default with sanitized Paperclip extension data", async () => {
     const portability = companyPortabilityService({} as any);
 

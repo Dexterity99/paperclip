@@ -4301,7 +4301,12 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
           delete portableAdapterConfig.command;
         }
         for (const [relativePath, content] of Object.entries(exportedInstructions.files)) {
-          const targetPath = `agents/${slug}/${relativePath}`;
+          // The package reader discovers agents by AGENTS.md, regardless of the local entry filename.
+          const packagePath = relativePath === exportedInstructions.entryFile ? "AGENTS.md" : relativePath;
+          if (packagePath.toLowerCase() === "agents.md" && relativePath !== exportedInstructions.entryFile) {
+            throw unprocessable('Conflicting AGENTS.md in the instruction bundle for ' + slug);
+          }
+          const targetPath = `agents/${slug}/${packagePath}`;
           if (relativePath === exportedInstructions.entryFile) {
             files[targetPath] = buildMarkdown(
               stripEmptyValues({

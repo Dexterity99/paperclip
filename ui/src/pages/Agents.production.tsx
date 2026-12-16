@@ -1,3 +1,4 @@
+import { FeaturedAgentRoster } from "@/components/agents/FeaturedAgentRoster";
 import { PrimaryAgentIndicator } from "@/components/primary-agent/PrimaryAgentPresentation";
 import { AgentBulkRoster } from "@/components/agents/AgentBulkRoster";
 import { AgentRosterFilters, useAgentRosterFilters } from "@/components/agents/AgentRosterFilters";
@@ -469,6 +470,8 @@ export function Agents() {
       )}
 
       {/* List view */}
+      {effectiveView === "list" && tab === "all" && <FeaturedAgentRoster agents={filtered} />}
+
       {effectiveView === "list" && agents && agents.length > 0 && (
         <AgentBulkRoster key={selectedCompanyId} companyId={selectedCompanyId}
           agents={agents}

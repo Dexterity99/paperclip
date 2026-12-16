@@ -156,7 +156,12 @@ describe("on-demand agent avatars", () => {
     const service = createAgentAvatarService(await storage()); cleanups.push(() => service.close());
     const url = await serve(service);
     const clear = await fetch(url + "?size=512&scale=1");
-    const dark = await fetch(url + "?size=512&scale=1&background=paperclip-dark");
+    const legacy = await fetch(url + "?size=512&scale=1&background=paperclip-dark");
+    const dark = await fetch(url + "?size=512&scale=1&background=paperclip-dark-v2");
+    expect(legacy.status).toBe(200);
+    expect(legacy.headers.get("etag")).not.toBe(dark.headers.get("etag"));
+    const legacyPixels = await sharp(Buffer.from(await legacy.arrayBuffer())).ensureAlpha().raw().toBuffer();
+    expect(Array.from(legacyPixels.subarray(0, 4))).toEqual([23, 23, 23, 255]);
     expect(dark.status).toBe(200);
     expect(dark.headers.get("etag")).not.toBe(clear.headers.get("etag"));
     const clearPixels = await sharp(Buffer.from(await clear.arrayBuffer())).ensureAlpha().raw().toBuffer();
@@ -165,7 +170,8 @@ describe("on-demand agent avatars", () => {
     expect(Array.from(darkPixels.subarray(0, 4))).toEqual([...channels, 255]);
     const darkKey = avatarCacheKey({ ...request, background: "paperclip-dark" });
     expect(darkKey).not.toBe(avatarCacheKey(request));
-    expect(darkKey).not.toContain("-paperclip-dark-v1");
+    expect(darkKey).toContain("-paperclip-dark-v2");
+    expect(avatarCacheKey({ ...request, background: "paperclip-dark-v1" })).toContain("-paperclip-dark-v1");
     const invalid = await fetch(url + "?background=white");
     expect(invalid.status).toBe(400); await invalid.text();
   }, 20_000);

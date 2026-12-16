@@ -10,12 +10,14 @@ export interface AgentAvatarRequest {
   scale: 1 | 2;
   pose: CharacterState;
   muted: boolean;
-  background?: AgentAvatarBackground;
+  background?: AgentAvatarBackground | "paperclip-dark-v1";
   view?: AgentAvatarView;
 }
 export function avatarCacheKey(request: AgentAvatarRequest) {
   const { appearance, size, scale, pose, muted, background, view } = request;
-  return `generated-agent-avatars/${appearance.characterVersion}/${muted ? "muted-dream" : appearance.paletteId}/${pose}-${size}-${scale}${background === "paperclip-dark" ? "-paperclip-dark-v2" : ""}${view === "portrait" ? "-portrait-v1" : ""}.png`;
+  const suffix = background === "paperclip-dark" ? "-paperclip-dark-v2"
+    : background === "paperclip-dark-v1" ? "-paperclip-dark-v1" : "";
+  return `generated-agent-avatars/${appearance.characterVersion}/${muted ? "muted-dream" : appearance.paletteId}/${pose}-${size}-${scale}${suffix}${view === "portrait" ? "-portrait-v1" : ""}.png`;
 }
 export class AvatarAdmissionError extends Error {
   constructor(public readonly retryAfterSeconds: number) { super("Too many cold avatar requests"); }

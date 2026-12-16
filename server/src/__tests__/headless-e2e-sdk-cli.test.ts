@@ -312,6 +312,8 @@ databaseSuite("Headless Paperclip full-stack E2E (createApp + SDK + pc CLI)", ()
       PAPERCLIP_HOME: path.join(tempHomeDir, ".paperclip"),
       PAPERCLIP_API_URL: apiBase,
       PAPERCLIP_CLI_PERSONA: "pc",
+      // Keep each real CLI invocation, sharing compiled modules only within this fixture.
+      NODE_COMPILE_CACHE: path.join(tempHomeDir, "node-compile-cache"),
     };
 
     const runCli = async (args: string[]) => {

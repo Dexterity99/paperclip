@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMigrationCompatibility, checkMigrationOrder } from '../check-pr-migration-order.mjs';
+import { checkMigrationCompatibility, checkMigrationOrder, matchesOfflineUpgrade } from '../check-pr-migration-order.mjs';
 
 const migration = (name) => `packages/db/src/migrations/${name}.sql`;
 
@@ -144,4 +144,27 @@ test('treats CREATE TABLE IF NOT EXISTS as new only when the target branch never
   assert.equal(fresh.passed, true);
   assert.equal(existing.passed, false);
   assert.match(existing.errors[0], /0231_widgets\.sql: requires_staging/);
+});
+
+test('offline upgrade requires the exact fork, merge parents, release trees and findings', () => {
+  const baseSha = 'c3acc25ab700be7a3338519e57234d7d8c1d0224';
+  const headSha = 'a'.repeat(40);
+  const env = { GITHUB_REPOSITORY: 'Dexterity99/paperclip', GITHUB_EVENT_NAME: 'pull_request',
+    GITHUB_REF: 'refs/pull/1/merge', GITHUB_SHA: 'b'.repeat(40) };
+  const refs = { HEAD: env.GITHUB_SHA, 'HEAD^1': baseSha, 'HEAD^2': headSha,
+    '39ab339c76103f7731d7c6a9e81910985f3516a5:packages/db': 'release',
+    'HEAD:packages/db': 'release', [headSha + ':packages/db']: 'release' };
+  const input = { env, baseSha, headSha, count: 120, resolve: ref => refs[ref],
+    digest: '9e55a1adcce2cac0825ff559621d4ce390f9abc1393eff28418f0c4b65912a60' };
+  assert.equal(matchesOfflineUpgrade(input), true);
+  for (const key of Object.keys(env)) {
+    assert.equal(matchesOfflineUpgrade({ ...input, env: { ...env, [key]: 'different' } }), false, key);
+  }
+  for (const key of Object.keys(refs)) {
+    const resolve = ref => ref === key ? 'different' : refs[ref];
+    assert.equal(matchesOfflineUpgrade({ ...input, resolve }), false, key);
+  }
+  for (const change of [{ count: 119 }, { count: 121 }, { digest: 'changed' }, { baseSha: headSha }]) {
+    assert.equal(matchesOfflineUpgrade({ ...input, ...change }), false);
+  }
 });

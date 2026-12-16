@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -108,6 +109,26 @@ function escapeWorkflowCommand(message) {
     .replaceAll('\n', '%0A');
 }
 
+// PR #1 upgraded the stopped fork from its legacy base to v2026.1214.0.
+// Keep evaluating every migration. Only that release's exact DB tree and
+// complete ordered list of online incompatibilities were accepted offline.
+function isOfflineUpgrade(env) {
+  return env.GITHUB_REPOSITORY === 'Dexterity99/paperclip' &&
+    env.GITHUB_EVENT_NAME === 'pull_request' && env.GITHUB_REF === 'refs/pull/1/merge';
+}
+
+export function matchesOfflineUpgrade({ env, baseSha, headSha, digest, count, resolve }) {
+  if (!isOfflineUpgrade(env) ||
+      baseSha !== 'c3acc25ab700be7a3338519e57234d7d8c1d0224' ||
+      count !== 120 || digest !== '9e55a1adcce2cac0825ff559621d4ce390f9abc1393eff28418f0c4b65912a60') return false;
+
+  const release = '39ab339c76103f7731d7c6a9e81910985f3516a5';
+  const tree = resolve(release + ':packages/db');
+  return resolve('HEAD') === env.GITHUB_SHA &&
+    resolve('HEAD^1') === baseSha && resolve('HEAD^2') === headSha &&
+    resolve('HEAD:packages/db') === tree && resolve(headSha + ':packages/db') === tree;
+}
+
 async function main() {
   const [baseSha, headSha] = process.argv.slice(2);
   const shaPattern = /^[0-9a-f]{40}$/i;
@@ -134,7 +155,8 @@ async function main() {
   }
   console.log(result.message);
 
-  if (prMigrationFiles.length === 0) return;
+  const offlineCandidate = isOfflineUpgrade(process.env);
+  if (prMigrationFiles.length === 0 && !offlineCandidate) return;
   // The checkout is the merge of the PR into the target branch, so it holds
   // the target branch's migrations and the migrator source.
   const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -154,6 +176,21 @@ async function main() {
     console.log(`::notice title=Migration compatibility::${escapeWorkflowCommand(notice)}`);
     console.log(notice);
   }
+  if (offlineCandidate) {
+    const accepted = matchesOfflineUpgrade({
+      env: process.env, baseSha, headSha, count: compatibility.errors.length,
+      digest: createHash('sha256').update(JSON.stringify(compatibility.errors)).digest('hex'),
+      resolve: ref => execFileSync('git', ['rev-parse', '--verify', ref], { encoding: 'utf8' }).trim(),
+    });
+    if (!accepted) {
+      console.error('::error::PR #1 differs from the approved offline upgrade. Review the migration baseline.');
+      process.exitCode = 1;
+    } else {
+      for (const error of compatibility.errors) console.log(error);
+      console.log('::warning::Offline upgrade only. 120 historical findings match v2026.1214.0. Stop the previous release before migrating.');
+      return;
+    }
+  }
   for (const error of compatibility.errors) {
     console.error(
       `::error title=Migration is not classified as safe under the running release::${escapeWorkflowCommand(error)}`,
@@ -161,7 +198,7 @@ async function main() {
     console.error(error);
   }
   if (!compatibility.passed) process.exit(1);
-  console.log('Every new migration is classified for application under the running release.');
+  if (!process.exitCode) console.log('Every new migration is classified for application under the running release.');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

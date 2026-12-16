@@ -17,9 +17,9 @@ This process needs durable delivery, restart recovery, and governed access to
 Paperclip actions. It must not become a second control plane. It must also land
 without changing the behavior of existing adapters.
 
-The initial implementation is intentionally narrow. It supports Codex through
-an explicit, experimental adapter. Other providers and developer tools remain
-outside this decision.
+The implementation remains behind one explicit experimental adapter and one
+default-off instance flag. Its qualified provider catalog includes Codex,
+OpenCode, Claude Managed, AWS AgentCore, and pinned Claude/Codex ACPX profiles.
 
 ## Decision
 
@@ -28,8 +28,8 @@ the language-neutral Paperclip Runner Protocol (PRP), the Rust runner process,
 provider drivers, deterministic replay, and semantic action dispatch contracts.
 
 Add one explicit adapter named `paperclip_runner`. The adapter is available only
-when an instance-level, default-off rollout flag is enabled. Its first supported
-provider is Codex.
+when an instance-level, default-off rollout flag is enabled. Provider selection
+is persisted per run and may use only a qualified provider profile.
 
 Do not route existing adapters through Paperclip Runner. A direct adapter keeps
 its current invocation, transcript, interaction, cancellation, and finalization
@@ -49,8 +49,8 @@ paths.
 - Replace existing direct adapters.
 - Move business authorization or issue status policy into Rust.
 - Give runnerd a broad Paperclip API credential.
-- Support OpenCode, ACPX, Claude Managed, AWS AgentCore, or remote sandboxes in
-  the first production slice.
+- Support unqualified provider versions, arbitrary ACPX agents, or editable
+  remote-resource identity in agent configuration.
 - Expose browser SDK, React SDK, eval, lab, or scenario-explorer package entry
   points in the initial release.
 - Commit recorded screenshots, stress logs, or construction history as product
@@ -65,9 +65,9 @@ Paperclip server
   |  authenticated PRP v1 WebSocket
   v
 paperclip-runnerd
-  |  Codex app-server protocol
+  |  qualified native provider protocol
   v
-Codex
+Codex / OpenCode / ACPX / Claude Managed / AWS AgentCore
 ```
 
 The server opens a native run and launches a verified runnerd artifact in the
@@ -228,13 +228,49 @@ Disabling the rollout flag blocks fresh runner starts. It does not make an
 already persisted native run unreadable or prevent bounded recovery and
 finalization of that run.
 
+## OpenCode on macOS SSH hosts
+
+A Linux controller can launch native OpenCode on an Apple Silicon Mac over
+SSH. This uses the existing SSH environment and its remote account. It does
+not require a sandbox image or change an existing legacy agent.
+
+The standard image workflow builds the macOS daemon and provider pack on a
+native Apple Silicon host. It tests the pinned OpenCode 1.18.34 server, then
+ships the daemon, Node, proxy and OpenCode executable as a separate runtime.
+The runtime omits other harness distributions and their optional inventories.
+The image verifies the archive digest and source revision before installation.
+Merge-queue images use the same producer, so promotion retains these artifacts.
+Unchanged runtime inputs can reuse an artifact from a successful protected
+master image build. The input digest covers the Runner build inputs and the
+macOS build recipe. Pull request artifacts never supply this reuse authority.
+
+For a macOS SSH target, Core selects the `darwin-arm64` runtime under
+`/opt/paperclip-runner/remote-runtimes`. Operators can set
+`PAPERCLIP_RUNNER_REMOTE_RUNTIMES_PATH` to another absolute runtime parent.
+The existing default Linux provider pack remains in place for Linux targets.
+Explicit custom provider-pack or daemon overrides keep their existing meaning.
+
+Runner verifies the selected daemon and pack, then stages private launch files
+under the SSH account's home. Node and OpenCode must have Mach-O headers for
+the admitted architecture. Saved artifact and account bindings still apply to
+continuation and recovery. The agent uses the model endpoint from its own
+execution environment, such as a loopback SSH tunnel.
+
+A manual Docker build can omit the optional runtime inputs. Such an image
+continues to support its existing targets, but a macOS OpenCode SSH run fails
+with a missing-runtime diagnostic. To include the runtime, place the
+same-source producer's `darwin-arm64.json` and `darwin-arm64.tar.gz` in
+`docker/remote-runtimes/` before the image build. Keep these generated files
+out of Git. Intel Mac SSH runtime distribution is outside this release.
+
 ## Rollout
 
 The rollout has three gates:
 
 1. The instance flag is enabled.
 2. The agent explicitly selects `paperclip_runner`.
-3. The adapter selects a supported provider. The initial provider is `codex`.
+3. The adapter selects a provider from the qualified catalog: Codex, OpenCode,
+   pinned Claude/Codex ACPX, Claude Managed, or AWS AgentCore.
 
 The adapter is hidden from creation and selection surfaces while the flag is
 off. Server validation also rejects a fresh runner selection or start while the

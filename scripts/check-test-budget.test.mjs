@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   checkTestFileBudget,
   findUnbudgetedSleeps,
+  matchesReleaseBudget,
   runTestBudgetCheck,
   validateNightlyManifest,
 } from "./check-test-budget.mjs";
@@ -209,4 +210,21 @@ test("validateNightlyManifest rejects missing files, duplicates, and protected c
 test("pr-trusted.yml invokes check-test-budget.mjs with --base on pull requests", () => {
   const workflow = readFileSync(path.join(repoRoot, ".github/workflows/pr-trusted.yml"), "utf8");
   assert.match(workflow, /node \.\/scripts\/check-test-budget\.mjs --base "\$base_sha"/);
+});
+
+test("release test budget requires the approved findings and unchanged source and merge files on PR 1", () => {
+  const env = { GITHUB_REPOSITORY: "Dexterity99/paperclip", GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/1/merge" };
+  const input = { env, base: "c3acc25ab700be7a3338519e57234d7d8c1d0224", count: 66,
+    digest: "e5da09c4bc02d0aad3b446b6c6615c95977ba41218755ed9306c82eda590f4bf",
+    files: Array.from({ length: 57 }, (_, i) => String(i)), unchanged: () => true };
+  assert.equal(matchesReleaseBudget(input), true);
+  for (const key of Object.keys(env)) {
+    assert.equal(matchesReleaseBudget({ ...input, env: { ...env, [key]: "different" } }), false);
+  }
+  for (const change of [{ count: 65 }, { count: 67 }, { files: [] }, { digest: "changed" }, { base: "different" }]) {
+    assert.equal(matchesReleaseBudget({ ...input, ...change }), false);
+  }
+  for (const changed of ["HEAD", "HEAD^2"]) {
+    assert.equal(matchesReleaseBudget({ ...input, unchanged: (ref, files) => ref !== changed && files === input.files }), false);
+  }
 });

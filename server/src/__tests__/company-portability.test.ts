@@ -609,6 +609,31 @@ describe("company portability", () => {
     expect(preview.selectedAgentSlugs).toContain("cmo");
   });
 
+  it("imports a nested instruction entry beside the policy it references", async () => {
+    agentInstructionsSvc.exportFiles.mockResolvedValue({
+      entryFile: "docs/worker.md",
+      files: { "docs/worker.md": "Read ./policy.md", "docs/policy.md": "Policy" },
+      warnings: [],
+    });
+    const service = companyPortabilityService({} as any);
+    const exported = await service.exportBundle("company-1", {});
+    expect(exported.manifest.agents.find((agent) => agent.slug === "cmo")?.path)
+      .toBe("agents/cmo/docs/AGENTS.md");
+    agentSvc.list.mockResolvedValue([]);
+    agentSvc.create.mockImplementation(async (_companyId: string, input: Record<string, unknown>) =>
+      ({ ...input, id: "imported-" + input.name }));
+    await service.importBundle({
+      source: { type: "inline", files: exported.files, rootPath: exported.rootPath },
+      target: { mode: "new_company", newCompanyName: "Nested" },
+      agents: "all", collisionStrategy: "rename",
+    }, "user-1");
+    expect(agentInstructionsSvc.materializeManagedBundle).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "CMO" }),
+      { "docs/AGENTS.md": expect.stringContaining("Read ./policy.md"), "docs/policy.md": "Policy" },
+      expect.objectContaining({ entryFile: "docs/AGENTS.md" }),
+    );
+  });
+
   it("rejects a second file that would overwrite the canonical entry", async () => {
     agentInstructionsSvc.exportFiles.mockResolvedValue({
       entryFile: "roster-worker.md",

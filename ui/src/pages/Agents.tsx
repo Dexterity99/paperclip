@@ -467,9 +467,9 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
         />
       )}
 
-      {/* List view */}
-      {effectiveView === "list" && tab === "all" && <FeaturedAgentRoster agents={filtered} />}
+      {tab === "all" && <FeaturedAgentRoster agents={filtered} />}
 
+      {/* List view */}
       {effectiveView === "list" && agents && agents.length > 0 && (
         <AgentBulkRoster key={selectedCompanyId} companyId={selectedCompanyId}
           agents={eligibleAgents}

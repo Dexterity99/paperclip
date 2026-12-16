@@ -4300,17 +4300,21 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
           warnings.push(`Agent ${slug} command ${commandValue} was omitted from export because it is system-dependent.`);
           delete portableAdapterConfig.command;
         }
+        // Keep the directory so adapters resolve relative references from the same base.
+        const entryDir = path.posix.dirname(exportedInstructions.entryFile);
+        const entryPath = path.posix.join(entryDir, "AGENTS.md");
         for (const [relativePath, content] of Object.entries(exportedInstructions.files)) {
-          // The package reader discovers agents by AGENTS.md, regardless of the local entry filename.
-          const packagePath = relativePath === exportedInstructions.entryFile ? "AGENTS.md" : relativePath;
-          if (packagePath.toLowerCase() === "agents.md" && relativePath !== exportedInstructions.entryFile) {
-            throw unprocessable('Conflicting AGENTS.md in the instruction bundle for ' + slug);
+          const isEntry = relativePath === exportedInstructions.entryFile;
+          const packagePath = isEntry ? entryPath : relativePath;
+          if (!isEntry && path.posix.basename(relativePath).toLowerCase() === "agents.md") {
+            throw unprocessable("Conflicting AGENTS.md in the instruction bundle for " + slug);
           }
           const targetPath = `agents/${slug}/${packagePath}`;
-          if (relativePath === exportedInstructions.entryFile) {
+          if (isEntry) {
             files[targetPath] = buildMarkdown(
               stripEmptyValues({
                 name: agent.name,
+                slug: entryDir === "." ? undefined : slug,
                 title: agent.title ?? null,
                 reportsTo: reportsToSlug,
                 skills: desiredSkills.length > 0 ? desiredSkills : undefined,
@@ -5692,20 +5696,17 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
                 ? [[normalizePortablePath(filePath.slice(bundlePrefix.length)), content] as const]
                 : []),
           );
-          const markdownRaw = bundleFiles["AGENTS.md"] ?? readPortableTextFile(plan.source.files, manifestAgent.path);
-          const entryRelativePath = normalizePortablePath(manifestAgent.path).startsWith(bundlePrefix)
-            ? normalizePortablePath(manifestAgent.path).slice(bundlePrefix.length)
+          const entryPath = normalizePortablePath(manifestAgent.path);
+          const entryRelativePath = entryPath.startsWith(bundlePrefix)
+            ? entryPath.slice(bundlePrefix.length)
             : "AGENTS.md";
+          const markdownRaw = readPortableTextFile(plan.source.files, manifestAgent.path);
           if (typeof markdownRaw === "string") {
-            const importedInstructionsBody = parseFrontmatterMarkdown(markdownRaw).body;
-            bundleFiles[entryRelativePath] = importedInstructionsBody;
-            if (entryRelativePath !== "AGENTS.md") {
-              bundleFiles["AGENTS.md"] = importedInstructionsBody;
-            }
+            bundleFiles[entryRelativePath] = parseFrontmatterMarkdown(markdownRaw).body;
           }
           const fallbackPromptTemplate = asString((manifestAgent.adapterConfig as Record<string, unknown>).promptTemplate) || "";
           if (!markdownRaw && fallbackPromptTemplate) {
-            bundleFiles["AGENTS.md"] = fallbackPromptTemplate;
+            bundleFiles[entryRelativePath] = fallbackPromptTemplate;
           }
           if (!markdownRaw && !fallbackPromptTemplate) {
             warnings.push(`Missing AGENTS markdown for ${manifestAgent.slug}; imported with an empty managed bundle.`);
@@ -5802,6 +5803,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
             }
             try {
               const materialized = await instructions.materializeManagedBundle(updated, bundleFiles, {
+                entryFile: entryRelativePath,
                 clearLegacyPromptTemplate: true,
                 replaceExisting: true,
               });
@@ -5854,6 +5856,7 @@ export function companyPortabilityService(db: Db, storage?: StorageService) {
           );
           try {
             const materialized = await instructions.materializeManagedBundle(created, bundleFiles, {
+              entryFile: entryRelativePath,
               clearLegacyPromptTemplate: true,
               replaceExisting: true,
             });

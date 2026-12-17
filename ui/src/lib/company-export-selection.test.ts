@@ -5,7 +5,7 @@ import {
   type ExportSelectionIssue,
   buildDefaultExportCategorySelection,
   buildExportCheckedFiles,
-  countExportFilesByCategory,
+  countExportItemsByCategory,
   isAttachmentsCategoryEnabled,
 } from "./company-export-selection";
 
@@ -294,10 +294,21 @@ describe("isAttachmentsCategoryEnabled", () => {
   });
 });
 
-describe("countExportFilesByCategory", () => {
+describe("countExportItemsByCategory", () => {
+  it("distinguishes agent entries from supporting files even with nested or repeated filenames", () => {
+    const agents = Array.from({ length: 42 }, (_, i) => ({ path: `agents/agent-${i}/AGENTS.md` }));
+    const files = [
+      ...agents.map(({ path }) => path),
+      ...agents.slice(0, 40).map(({ path }) => path.replace("AGENTS.md", "notes/AGENTS.md")),
+    ];
+    expect(countExportItemsByCategory(files, [], agents)).toMatchObject({ agents: 42, agentSupportingFiles: 40 });
+    expect(countExportItemsByCategory([], [], [])).toMatchObject({ agents: 0, agentSupportingFiles: 0 });
+  });
+
   it("counts files per category, leaving root files uncounted", () => {
-    expect(countExportFilesByCategory(FILE_PATHS, ISSUES)).toEqual({
-      agents: 2,
+    expect(countExportItemsByCategory(FILE_PATHS, ISSUES, [{ path: "agents/ceo/AGENT.md" }])).toEqual({
+      agents: 1,
+      agentSupportingFiles: 1,
       projects: 1,
       skills: 1,
       routines: 1,

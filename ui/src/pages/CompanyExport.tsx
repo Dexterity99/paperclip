@@ -31,7 +31,7 @@ import {
   EXPORT_CATEGORY_ORDER,
   buildDefaultExportCategorySelection,
   buildExportCheckedFiles,
-  countExportFilesByCategory,
+  countExportItemsByCategory,
   isAttachmentsCategoryEnabled,
 } from "../lib/company-export-selection";
 import { useAgentOrder } from "../hooks/useAgentOrder";
@@ -863,7 +863,7 @@ export function CompanyExport() {
   const categoryCounts = useMemo(
     () =>
       exportData
-        ? countExportFilesByCategory(Object.keys(exportData.files), exportData.manifest.issues)
+        ? countExportItemsByCategory(Object.keys(exportData.files), exportData.manifest.issues, exportData.manifest.agents)
         : null,
     [exportData],
   );
@@ -1151,7 +1151,7 @@ export function CompanyExport() {
           </div>
           <div className="border-b border-border px-4 py-3 shrink-0">
             <h3 className="mb-2 text-xs font-medium text-muted-foreground">What to include</h3>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5" role="group" aria-label="What to include">
+            <div className="grid grid-cols-2 items-start gap-x-4 gap-y-1.5" role="group" aria-label="What to include">
               {EXPORT_CATEGORY_ORDER.map((key) => {
                 const isAttachments = key === "attachments";
                 const disabled = isAttachments && !isAttachmentsCategoryEnabled(categories);
@@ -1164,6 +1164,7 @@ export function CompanyExport() {
                     key={key}
                     className={cn(
                       "flex items-center gap-2 text-sm",
+                      key === "agents" && "flex-wrap gap-y-0.5",
                       disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
                     )}
                     title={
@@ -1184,6 +1185,13 @@ export function CompanyExport() {
                     <span className="text-xs text-muted-foreground">
                       {countLoaded ? count.toLocaleString() : "—"}
                     </span>
+                    {key === "agents" && categoryCounts && (
+                      <span className="basis-full pl-5 text-xs text-muted-foreground">
+                        <span className="sr-only">with </span>
+                        {categoryCounts.agentSupportingFiles.toLocaleString()} supporting{" "}
+                        {categoryCounts.agentSupportingFiles === 1 ? "file" : "files"}
+                      </span>
+                    )}
                   </label>
                 );
               })}

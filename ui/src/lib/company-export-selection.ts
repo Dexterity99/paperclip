@@ -1,4 +1,5 @@
 import type {
+  CompanyPortabilityAgentManifestEntry,
   CompanyPortabilityEmbeddedAssetManifestEntry,
   CompanyPortabilityIssueManifestEntry,
 } from "@paperclipai/shared";
@@ -188,14 +189,17 @@ export function categorizeExportFile(
   return null;
 }
 
-/** Count bundle files per category (root always-exported files are not counted). */
-export function countExportFilesByCategory(
+/** Count agent entries separately from their supporting files, regardless of filename. */
+export function countExportItemsByCategory(
   filePaths: string[],
   issues: ExportSelectionIssue[],
-): Record<ExportCategoryKey, number> {
+  agents: Pick<CompanyPortabilityAgentManifestEntry, "path">[],
+): Record<ExportCategoryKey, number> & { agentSupportingFiles: number } {
   const recurringTaskPrefixes = buildRecurringTaskPrefixes(issues);
-  const counts: Record<ExportCategoryKey, number> = {
+  const entryPaths = new Set(agents.map((agent) => agent.path));
+  const counts = {
     agents: 0,
+    agentSupportingFiles: 0,
     projects: 0,
     skills: 0,
     routines: 0,
@@ -204,7 +208,11 @@ export function countExportFilesByCategory(
   };
   for (const filePath of filePaths) {
     const category = categorizeExportFile(filePath, recurringTaskPrefixes);
-    if (category) counts[category] += 1;
+    if (category === "agents" && !entryPaths.has(filePath)) {
+      counts.agentSupportingFiles += 1;
+    } else if (category) {
+      counts[category] += 1;
+    }
   }
   return counts;
 }
